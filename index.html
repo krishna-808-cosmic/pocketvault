@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>PocketVault</title>
+  <link rel="manifest" id="manifestLink" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 540px; margin-inline: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 1.4rem; margin: 0; color: #38bdf8; letter-spacing: -0.5px; }
+    .badge { background: #1e293b; padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; color: #38bdf8; border: 1px solid #334155; font-weight: 600; }
+    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 14px; border: 1px solid #334155; }
+    .upload-btn { display: block; width: 100%; background: #0284c7; color: white; text-align: center; padding: 14px; border-radius: 10px; font-weight: 700; cursor: pointer; border: none; font-size: 1rem; }
+    .upload-btn:active { background: #0369a1; }
+    input[type="file"] { display: none; }
+    .search { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; margin-bottom: 12px; font-size: 0.95rem; }
+    .pdf-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #334155; gap: 8px; }
+    .pdf-item:last-child { border-bottom: none; }
+    .pdf-info { flex: 1; min-width: 0; }
+    .pdf-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
+    .pdf-meta { font-size: 0.76rem; color: #94a3b8; margin-top: 3px; }
+    .actions { display: flex; gap: 6px; flex-shrink: 0; }
+    button.sm { padding: 7px 10px; border-radius: 8px; border: none; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+    .btn-open { background: #22c55e; color: #052e16; }
+    .btn-pin { background: #334155; color: #f8fafc; }
+    .btn-pin.active { background: #f59e0b; color: #451a03; }
+    .btn-del { background: #ef4444; color: white; }
+    .empty { text-align: center; color: #64748b; padding: 24px 0; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PocketVault</h1>
+    <div class="badge" id="storageBadge">Phone: 0.00 MB</div>
+  </header>
+
+  <div class="card">
+    <label class="upload-btn">
+      + Send / Add PDF
+      <input type="file" id="pdfInput" accept="application/pdf" />
+    </label>
+  </div>
+
+  <div class="card">
+    <input type="text" id="searchBox" class="search" placeholder="Search your PDFs..." oninput="renderList()" />
+    <div id="pdfList">
+      <div class="empty">No PDFs yet. Tap "+ Send / Add PDF" above.</div>
+    </div>
+  </div>
+
+  <script>
+    const manifest = {
+      name: "PocketVault PDF",
+      short_name: "PocketVault",
+      start_url: ".",
+      display: "standalone",
+      background_color: "#0f172a",
+      theme_color: "#0f172a",
+      icons: [{
+        src: "data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230284c7'/><text x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>P</text></svg>",
+        sizes: "512x512",
+        type: "image/svg+xml"
+      }]
+    };
+    document.getElementById("manifestLink").href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+
+    let db;
+    const request = indexedDB.open("PocketVaultDB", 1);
+    request.onupgradeneeded = (e) => {
+      db = e.target.result;
+      db.createObjectStore("pdfs", { keyPath: "id" });
+    };
+    request.onsuccess = (e) => {
+      db = e.target.result;
+      renderList();
+    };
+
+    document.getElementById("pdfInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const arrayBuffer = await file.arrayBuffer();
+      const record = {
+        id: Date.now().toString(),
+        name: file.name,
+        size: file.size,
+        offlinePinned: true,
+        data: arrayBuffer,
+        addedAt: new Date().toLocaleDateString()
+      };
+      const tx = db.transaction("pdfs", "readwrite");
+      tx.objectStore("pdfs").put(record);
+      tx.oncomplete = () => {
+        e.target.value = "";
+        renderList();
+      };
+    });
+
+    function renderList() {
+      const query = document.getElementById("searchBox").value.toLowerCase();
+      const tx = db.transaction("pdfs", "readonly");
+      const getAll = tx.objectStore("pdfs").getAll();
+
+      getAll.onsuccess = () => {
+        const items = getAll.result.filter(i => i.name.toLowerCase().includes(query));
+        const listEl = document.getElementById("pdfList");
+        let totalBytes = 0;
+
+        getAll.result.forEach(item => {
+          if (item.offlinePinned && item.data) totalBytes += item.size;
+        });
+        document.getElementById("storageBadge").textContent = `Phone: ${(totalBytes / (1024 * 1024)).toFixed(2)} MB`;
+
+        if (items.length === 0) {
+          listEl.innerHTML = '<div class="empty">No matching PDFs found.</div>';
+          return;
+        }
+
+        listEl.innerHTML = "";
+        items.reverse().forEach((item) => {
+          const sizeKB = (item.size / 1024).toFixed(1);
+          const row = document.createElement("div");
+          row.className = "pdf-item";
+          row.innerHTML = `
+            <div class="pdf-info">
+              <div class="pdf-name">${item.name}</div>
+              <div class="pdf-meta">${sizeKB} KB • ${item.offlinePinned ? "Offline Ready" : "0 KB on phone"}</div>
+            </div>
+            <div class="actions">
+              ${item.offlinePinned ? `<button class="sm btn-open" onclick="openPdf('${item.id}')">Open</button>` : ""}
+              <button class="sm btn-pin ${item.offlinePinned ? "active" : ""}" onclick="togglePin('${item.id}')">
+                ${item.offlinePinned ? "Free" : "Pin"}
+              </button>
+              <button class="sm btn-del" onclick="deletePdf('${item.id}')">X</button>
+            </div>
+          `;
+          listEl.appendChild(row);
+        });
+      };
+    }
+
+    function openPdf(id) {
+      const tx = db.transaction("pdfs", "readonly");
+      tx.objectStore("pdfs").get(id).onsuccess = (e) => {
+        const item = e.target.result;
+        if (!item || !item.data) return;
+        const url = URL.createObjectURL(new Blob([item.data], { type: "application/pdf" }));
+        window.open(url, "_blank");
+      };
+    }
+
+    function togglePin(id) {
+      const tx = db.transaction("pdfs", "readwrite");
+      const store = tx.objectStore("pdfs");
+      store.get(id).onsuccess = (e) => {
+        const item = e.target.result;
+        if (item.offlinePinned) {
+          item.offlinePinned = false;
+          item.data = null;
+          store.put(item);
+          tx.oncomplete = renderList;
+        } else {
+          alert("Cloud sync coming in Step 2!");
+        }
+      };
+    }
+
+    function deletePdf(id) {
+      const tx = db.transaction("pdfs", "readwrite");
+      tx.objectStore("pdfs").delete(id);
+      tx.oncomplete = renderList;
+    }
+  </script>
+</body>
+</html>
