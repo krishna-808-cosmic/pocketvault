@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>PocketVault</title>
-  <link rel="manifest" id="manifestLink" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 540px; margin-inline: auto; }
@@ -53,20 +54,9 @@
   </div>
 
   <script>
-    const manifest = {
-      name: "PocketVault PDF",
-      short_name: "PocketVault",
-      start_url: ".",
-      display: "standalone",
-      background_color: "#0f172a",
-      theme_color: "#0f172a",
-      icons: [{
-        src: "data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230284c7'/><text x='50' y='66' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>P</text></svg>",
-        sizes: "512x512",
-        type: "image/svg+xml"
-      }]
-    };
-    document.getElementById("manifestLink").href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
 
     let db;
     const request = indexedDB.open("PocketVaultDB", 1);
@@ -176,3 +166,4 @@
   </script>
 </body>
 </html>
+
