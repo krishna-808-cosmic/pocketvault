@@ -1,4 +1,4 @@
-const CACHE = "pocketvault-v2";
+const CACHE = "pocketvault-v3";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./ffffff.png"];
 
 self.addEventListener("install", (e) => {
