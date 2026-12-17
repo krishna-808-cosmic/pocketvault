@@ -1,175 +1,76 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
-  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>PocketVault</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 540px; margin-inline: auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    h1 { font-size: 1.4rem; margin: 0; color: #38bdf8; letter-spacing: -0.5px; }
-    .badge { background: #1e293b; padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; color: #38bdf8; border: 1px solid #334155; font-weight: 600; }
-    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 14px; border: 1px solid #334155; }
-    .upload-btn { display: block; width: 100%; background: #0284c7; color: white; text-align: center; padding: 14px; border-radius: 10px; font-weight: 700; cursor: pointer; border: none; font-size: 1rem; }
-    .upload-btn:active { background: #0369a1; }
-    input[type="file"] { display: none; }
-    .search { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; margin-bottom: 12px; font-size: 0.95rem; }
-    .pdf-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #334155; gap: 8px; }
-    .pdf-item:last-child { border-bottom: none; }
-    .pdf-info { flex: 1; min-width: 0; }
-    .pdf-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.95rem; }
-    .pdf-meta { font-size: 0.76rem; color: #94a3b8; margin-top: 3px; }
-    .actions { display: flex; gap: 6px; flex-shrink: 0; }
-    button.sm { padding: 7px 10px; border-radius: 8px; border: none; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
-    .btn-open { background: #22c55e; color: #052e16; }
-    .btn-pin { background: #334155; color: #f8fafc; }
-    .btn-pin.active { background: #f59e0b; color: #451a03; }
-    .btn-del { background: #ef4444; color: white; }
-    .empty { text-align: center; color: #64748b; padding: 24px 0; font-size: 0.9rem; }
+    body{margin:0;background:#0f172a;color:#f8fafc;font-family:sans-serif;padding:16px}
+    .box{background:#1e293b;padding:12px;border-radius:12px;margin-bottom:12px}
+    input,button{padding:10px;border-radius:8px;border:none;font-weight:bold}
+    input{background:#0f172a;color:#fff;width:100%;margin-bottom:8px;box-sizing:border-box}
+    .btn{background:#0284c7;color:#fff;width:100%;display:block;text-align:center}
+    .row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #334155}
   </style>
 </head>
 <body>
-  <header>
-    <h1>PocketVault</h1>
-    <div class="badge" id="storageBadge">Phone: 0.00 MB</div>
-  </header>
-    <div class="card" style="display:flex;gap:6px">
-    <input id="tgTok" class="search" style="margin:0" placeholder="Bot Token" />
-    <input id="tgCid" class="search" style="margin:0" placeholder="Channel ID" />
-    <button class="sm btn-open" onclick="saveKeys()">Save</button>
-    </div>
-  
-
-  <div class="card">
-    <label class="upload-btn">
-      + Send / Add PDF
-      <input type="file" id="pdfInput" accept="application/pdf" />
-    </label>
+  <h2 style="color:#38bdf8">PocketVault <small id="mb" style="float:right">0 MB</small></h2>
+  <div class="box">
+    <input id="tok" placeholder="Paste Bot Token" />
+    <input id="cid" placeholder="Paste Channel ID (-100...)" />
+    <button class="btn" onclick="saveCfg()">Save Keys</button>
   </div>
-
-  <div class="card">
-    <input type="text" id="searchBox" class="search" placeholder="Search your PDFs..." oninput="renderList()" />
-    <div id="pdfList">
-      <div class="empty">No PDFs yet. Tap "+ Send / Add PDF" above.</div>
-    </div>
+  <div class="box">
+    <input type="file" id="fp" accept="application/pdf" />
+    <div id="list"></div>
   </div>
-
   <script>
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js");
-    }
-
-    let db;
-    const request = indexedDB.open("PocketVaultDB", 1);
-    request.onupgradeneeded = (e) => {
-      db = e.target.result;
-      db.createObjectStore("pdfs", { keyPath: "id" });
-    };
-    request.onsuccess = (e) => {
-      db = e.target.result;
-      renderList();
-    };
-
-    document.getElementById("pdfInput").addEventListener("change", async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const arrayBuffer = await file.arrayBuffer();
-      const record = {
-        id: Date.now().toString(),
-        name: file.name,
-        size: file.size,
-        offlinePinned: true,
-        data: arrayBuffer,
-        addedAt: new Date().toLocaleDateString()
-      };
-      const tx = db.transaction("pdfs", "readwrite");
-      tx.objectStore("pdfs").put(record);
-      tx.oncomplete = () => {
-        e.target.value = "";
-        renderList();
-      };
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js");
+tok.value=localStorage.getItem("t")||"";cid.value=localStorage.getItem("c")||"";
+const saveCfg=()=>{localStorage.setItem("t",tok.value.trim());localStorage.setItem("c",cid.value.trim());alert("Saved")};
+let db;const req=indexedDB.open("pv",1);
+req.onupgradeneeded=e=>e.target.result.createObjectStore("f",{keyPath:"id"});
+req.onsuccess=e=>{db=e.target.result;draw()};
+fp.onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const buf=await file.arrayBuffer();let fid="";
+  if(tok.value&&cid.value){
+    const fd=new FormData();fd.append("chat_id",cid.value);fd.append("document",file);
+    const r=await fetch(`https://telegram.org{tok.value}/sendDocument`,{method:"POST",body:fd}).then(x=>x.json());
+    if(r.ok)fid=r.result.document.file_id;else alert(r.description);
+  }
+  const tx=db.transaction("f","readwrite");
+  tx.objectStore("f").put({id:""+Date.now(),name:file.name,sz:file.size,pin:1,buf,fid});
+  tx.oncomplete=draw;
+};
+function draw(){
+  db.transaction("f").objectStore("f").getAll().onsuccess=e=>{
+    let b=0;list.innerHTML="";
+    e.target.result.reverse().forEach(x=>{
+      if(x.pin&&x.buf)b+=x.sz;
+      list.innerHTML+=`<div class="row"><span>${x.name}</span><div>
+      ${x.pin?`<button onclick="op('${x.id}')">Open</button>`:""}
+      <button onclick="tg('${x.id}')">${x.pin?"Free":"Pin"}</button>
+      <button onclick="dl('${x.id}')">X</button></div></div>`;
     });
-
-    function renderList() {
-      const query = document.getElementById("searchBox").value.toLowerCase();
-      const tx = db.transaction("pdfs", "readonly");
-      const getAll = tx.objectStore("pdfs").getAll();
-
-      getAll.onsuccess = () => {
-        const items = getAll.result.filter(i => i.name.toLowerCase().includes(query));
-        const listEl = document.getElementById("pdfList");
-        let totalBytes = 0;
-
-        getAll.result.forEach(item => {
-          if (item.offlinePinned && item.data) totalBytes += item.size;
-        });
-        document.getElementById("storageBadge").textContent = `Phone: ${(totalBytes / (1024 * 1024)).toFixed(2)} MB`;
-
-        if (items.length === 0) {
-          listEl.innerHTML = '<div class="empty">No matching PDFs found.</div>';
-          return;
-        }
-
-        listEl.innerHTML = "";
-        items.reverse().forEach((item) => {
-          const sizeKB = (item.size / 1024).toFixed(1);
-          const row = document.createElement("div");
-          row.className = "pdf-item";
-          row.innerHTML = `
-            <div class="pdf-info">
-              <div class="pdf-name">${item.name}</div>
-              <div class="pdf-meta">${sizeKB} KB • ${item.offlinePinned ? "Offline Ready" : "0 KB on phone"}</div>
-            </div>
-            <div class="actions">
-              ${item.offlinePinned ? `<button class="sm btn-open" onclick="openPdf('${item.id}')">Open</button>` : ""}
-              <button class="sm btn-pin ${item.offlinePinned ? "active" : ""}" onclick="togglePin('${item.id}')">
-                ${item.offlinePinned ? "Free" : "Pin"}
-              </button>
-              <button class="sm btn-del" onclick="deletePdf('${item.id}')">X</button>
-            </div>
-          `;
-          listEl.appendChild(row);
-        });
-      };
-    }
-
-    function openPdf(id) {
-      const tx = db.transaction("pdfs", "readonly");
-      tx.objectStore("pdfs").get(id).onsuccess = (e) => {
-        const item = e.target.result;
-        if (!item || !item.data) return;
-        const url = URL.createObjectURL(new Blob([item.data], { type: "application/pdf" }));
-        window.open(url, "_blank");
-      };
-    }
-
-    function togglePin(id) {
-      const tx = db.transaction("pdfs", "readwrite");
-      const store = tx.objectStore("pdfs");
-      store.get(id).onsuccess = (e) => {
-        const item = e.target.result;
-        if (item.offlinePinned) {
-          item.offlinePinned = false;
-          item.data = null;
-          store.put(item);
-          tx.oncomplete = renderList;
-        } else {
-          alert("Cloud sync coming in Step 2!");
-        }
-      };
-    }
-
-    function deletePdf(id) {
-      const tx = db.transaction("pdfs", "readwrite");
-      tx.objectStore("pdfs").delete(id);
-      tx.oncomplete = renderList;
-    }
-  </script>
+    mb.textContent=(b/1048576).toFixed(2)+" MB";
+  };
+}
+const op=id=>db.transaction("f").objectStore("f").get(id).onsuccess=e=>window.open(URL.createObjectURL(new Blob([e.target.result.buf],{type:"application/pdf"})));
+const dl=id=>{const t=db.transaction("f","readwrite");t.objectStore("f").delete(id);t.oncomplete=draw};
+function tg(id){
+  db.transaction("f").objectStore("f").get(id).onsuccess=async e=>{
+    const x=e.target.result;
+    if(x.pin){x.pin=0;x.buf=null;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=draw;}
+    else if(x.fid&&tok.value){
+      const info=await fetch(`https://telegram.org{tok.value}/getFile?file_id=${x.fid}`).then(r=>r.json());
+      if(!info.ok)return alert(info.description);
+      x.buf=await fetch(`https://telegram.org{tok.value}/${info.result.file_path}`).then(r=>r.arrayBuffer());
+      x.pin=1;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=draw;
+    }else alert("Missing Telegram key or file ID");
+  };
+}
+</script>
 </body>
 </html>
-
