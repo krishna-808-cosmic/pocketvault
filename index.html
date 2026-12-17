@@ -30,11 +30,13 @@ const TG = "https://api." + "telegram.org";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js");
 tok.value=localStorage.getItem("t")||"";cid.value=localStorage.getItem("c")||"";
 const saveCfg=()=>{localStorage.setItem("t",tok.value.trim());localStorage.setItem("c",cid.value.trim());alert("Saved")};
+const st=document.createElement("div");st.style="color:#38bdf8;font-weight:bold;margin:8px 0";fp.after(st);
 let db;const req=indexedDB.open("pv",1);
 req.onupgradeneeded=e=>e.target.result.createObjectStore("f",{keyPath:"id"});
 req.onsuccess=e=>{db=e.target.result;draw()};
 fp.onchange=async e=>{
   const file=e.target.files[0];if(!file)return;
+  st.textContent="Uploading to Telegram... Please wait";
   const buf=await file.arrayBuffer();let fid="";
   if(tok.value&&cid.value){
     const fd=new FormData();fd.append("chat_id",cid.value);fd.append("document",file);
@@ -43,7 +45,7 @@ fp.onchange=async e=>{
   }
   const tx=db.transaction("f","readwrite");
   tx.objectStore("f").put({id:""+Date.now(),name:file.name,sz:file.size,pin:1,buf,fid});
-  tx.oncomplete=draw;
+  tx.oncomplete=()=>{st.textContent="";fp.value="";draw()};
 };
 function draw(){
   db.transaction("f").objectStore("f").getAll().onsuccess=e=>{
@@ -65,14 +67,14 @@ function tg(id){
     const x=e.target.result;
     if(x.pin){x.pin=0;x.buf=null;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=draw;}
     else if(x.fid&&tok.value){
+      st.textContent="Downloading from Telegram...";
       const info=await fetch(`${TG}/bot${tok.value}/getFile?file_id=${x.fid}`).then(r=>r.json());
-      if(!info.ok)return alert(info.description);
+      if(!info.ok){st.textContent="";return alert(info.description);}
       x.buf=await fetch(`${TG}/file/bot${tok.value}/${info.result.file_path}`).then(r=>r.arrayBuffer());
-      x.pin=1;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=draw;
+      x.pin=1;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=()=>{st.textContent="";draw()};
     }else alert("Missing Telegram key or file ID");
   };
 }
 </script>
 </body>
 </html>
-
