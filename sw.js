@@ -1,5 +1,5 @@
-const CACHE = "pocketvault-v1";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.svg"];
+const CACHE = "pocketvault-v2";
+const ASSETS = ["./", "./index.html", "./manifest.json", "./ffffff.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
@@ -15,4 +15,3 @@ self.addEventListener("fetch", (e) => {
     caches.match(e.request).then((cached) => cached || fetch(e.request))
   );
 });
-      
