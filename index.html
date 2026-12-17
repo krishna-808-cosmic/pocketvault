@@ -25,7 +25,8 @@
     <input type="file" id="fp" accept="application/pdf" />
     <div id="list"></div>
   </div>
-  <script>
+<script>
+const TG = "https://api." + "telegram.org";
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js");
 tok.value=localStorage.getItem("t")||"";cid.value=localStorage.getItem("c")||"";
 const saveCfg=()=>{localStorage.setItem("t",tok.value.trim());localStorage.setItem("c",cid.value.trim());alert("Saved")};
@@ -37,7 +38,7 @@ fp.onchange=async e=>{
   const buf=await file.arrayBuffer();let fid="";
   if(tok.value&&cid.value){
     const fd=new FormData();fd.append("chat_id",cid.value);fd.append("document",file);
-    const r=await fetch(`https://telegram.org{tok.value}/sendDocument`,{method:"POST",body:fd}).then(x=>x.json());
+    const r=await fetch(`${TG}/bot${tok.value}/sendDocument`,{method:"POST",body:fd}).then(x=>x.json());
     if(r.ok)fid=r.result.document.file_id;else alert(r.description);
   }
   const tx=db.transaction("f","readwrite");
@@ -64,9 +65,9 @@ function tg(id){
     const x=e.target.result;
     if(x.pin){x.pin=0;x.buf=null;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=draw;}
     else if(x.fid&&tok.value){
-      const info=await fetch(`https://telegram.org{tok.value}/getFile?file_id=${x.fid}`).then(r=>r.json());
+      const info=await fetch(`${TG}/bot${tok.value}/getFile?file_id=${x.fid}`).then(r=>r.json());
       if(!info.ok)return alert(info.description);
-      x.buf=await fetch(`https://telegram.org{tok.value}/${info.result.file_path}`).then(r=>r.arrayBuffer());
+      x.buf=await fetch(`${TG}/file/bot${tok.value}/${info.result.file_path}`).then(r=>r.arrayBuffer());
       x.pin=1;const t=db.transaction("f","readwrite");t.objectStore("f").put(x);t.oncomplete=draw;
     }else alert("Missing Telegram key or file ID");
   };
@@ -74,3 +75,4 @@ function tg(id){
 </script>
 </body>
 </html>
+
